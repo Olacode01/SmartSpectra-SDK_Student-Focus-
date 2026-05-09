@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Student Focus Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --border: #334155;
+    --green: #22c55e; --yellow: #eab308; --red: #ef4444;
+    --blue: #3b82f6; --purple: #a855f7; --text: #f1f5f9;
+    --muted: #94a3b8; --gold: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+
+  /* ── Header ── */
+  header {
+    background: linear-gradient(135deg, #1e3a5f, #1e293b);
+    padding: 16px 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { font-size: 32px; }
+  .logo h1 { font-size: 22px; font-weight: 700; color: var(--text); }
+  .logo p  { font-size: 12px; color: var(--muted); }
+  .header-badge {
+    background: rgba(59,130,246,0.15); border: 1px solid var(--blue);
+    color: var(--blue); padding: 6px 14px; border-radius: 20px; font-size: 13px;
+  }
+
+  /* ── Layout ── */
+  .container { max-width: 1400px; margin: 0 auto; padding: 24px; }
+  .grid { display: grid; grid-template-columns: 1fr 380px; gap: 24px; }
+  .left-col { display: flex; flex-direction: column; gap: 20px; }
+  .right-col { display: flex; flex-direction: column; gap: 20px; }
+
+  /* ── Card ── */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .card-title {
+    font-size: 13px; font-weight: 600; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  /* ── Camera ── */
+  .camera-wrap {
+    position: relative; background: #000; border-radius: 12px; overflow: hidden;
+    aspect-ratio: 4/3;
+  }
+  #camera-feed { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .camera-overlay {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.7); flex-direction: column; gap: 12px;
+  }
+  .camera-overlay p { color: var(--muted); font-size: 14px; }
+  .camera-overlay span { font-size: 48px; }
+
+  /* ── Focus score ring ── */
+  .score-section { display: flex; align-items: center; gap: 24px; }
+  .score-ring-wrap { position: relative; width: 120px; height: 120px; flex-shrink: 0; }
+  .score-ring-wrap svg { transform: rotate(-90deg); }
+  .score-ring-bg   { fill: none; stroke: var(--border); stroke-width: 10; }
+  .score-ring-fill { fill: none; stroke-width: 10; stroke-linecap: round; transition: stroke-dashoffset 0.6s ease, stroke 0.6s ease; }
+  .score-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .score-number { font-size: 28px; font-weight: 800; }
+  .score-pct    { font-size: 12px; color: var(--muted); margin-top: -4px; }
+  .score-info h2 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .score-info p  { font-size: 13px; color: var(--muted); }
+
+  /* ── Stats row ── */
+  .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .stat-box {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px; text-align: center;
+  }
+  .stat-box .val { font-size: 26px; font-weight: 800; margin-bottom: 4px; }
+  .stat-box .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* ── Presage vitals ── */
+  .vitals-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .vital-card {
+    background: rgba(255,255,255,0.04); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px; text-align: center;
+  }
+  .vital-icon { font-size: 22px; margin-bottom: 6px; }
+  .vital-val  { font-size: 22px; font-weight: 700; color: var(--blue); }
+  .vital-lbl  { font-size: 10px; color: var(--muted); text-transform: uppercase; margin-top: 2px; }
+
+  /* ── Chart ── */
+  .chart-wrap { height: 160px; position: relative; }
+
+  /* ── Buttons ── */
+  .btn-row { display: flex; gap: 12px; }
+  .btn {
+    flex: 1; padding: 14px; border: none; border-radius: 12px;
+    font-size: 15px; font-weight: 600; cursor: pointer; transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-start { background: var(--green); color: #fff; }
+  .btn-stop  { background: var(--red);   color: #fff; }
+  .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* ── Emotion badge ── */
+  .emotion-badge {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(168,85,247,0.15); border: 1px solid var(--purple);
+    color: var(--purple); padding: 6px 14px; border-radius: 20px; font-size: 14px;
+    font-weight: 600; transition: all 0.3s;
+  }
+
+  /* ── Alerts ── */
+  .alerts-list { display: flex; flex-direction: column; gap: 8px; max-height: 180px; overflow-y: auto; }
+  .alert-item {
+    background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+    border-radius: 8px; padding: 8px 12px; font-size: 12px;
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .alert-time { color: var(--muted); white-space: nowrap; }
+  .alert-msg  { color: #fca5a5; }
+  .no-alerts  { text-align: center; color: var(--muted); font-size: 13px; padding: 20px 0; }
+
+  /* ── Timer ── */
+  .timer { font-size: 42px; font-weight: 800; text-align: center; letter-spacing: 0.05em; font-variant-numeric: tabular-nums; }
+
+  /* ── Status dot ── */
+  .status-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .dot-green  { background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse-dot 1.5s infinite; }
+  .dot-red    { background: var(--red); }
+  @keyframes pulse-dot { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ── API key input ── */
+  .api-section { display: flex; gap: 10px; }
+  .api-input {
+    flex: 1; background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+    color: var(--text); border-radius: 10px; padding: 10px 14px; font-size: 13px;
+  }
+  .api-input:focus { outline: none; border-color: var(--blue); }
+  .btn-sm {
+    padding: 10px 16px; border: none; border-radius: 10px; cursor: pointer;
+    font-size: 13px; font-weight: 600; background: var(--blue); color: #fff;
+    white-space: nowrap;
+  }
+
+  /* ── Progress bars ── */
+  .progress-bar-wrap { background: var(--border); border-radius: 99px; height: 8px; overflow: hidden; }
+  .progress-bar { height: 100%; border-radius: 99px; transition: width 0.5s ease; }
+
+  .session-stats { display: flex; flex-direction: column; gap: 12px; }
+  .session-row   { display: flex; flex-direction: column; gap: 6px; }
+  .session-label { display: flex; justify-content: space-between; font-size: 13px; }
+  .session-label span:last-child { color: var(--muted); }
+
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <span class="logo-icon">🎓</span>
+    <div>
+      <h1>Student Focus Tracker</h1>
+      <p>Powered by DeepFace + Presage SmartSpectra</p>
+    </div>
+  </div>
+  <div class="header-badge">🔬 Biometric Analysis</div>
+</header>
+
+<div class="container">
+  <div class="grid">
+
+    <!-- ══ LEFT COLUMN ══ -->
+    <div class="left-col">
+
+      <!-- Camera -->
+      <div class="card">
+        <div class="card-title">
+          <span class="status-dot" id="status-dot"></span>
+          📷 Live Camera Feed
+        </div>
+        <div class="camera-wrap">
+          <img id="camera-feed" src="" style="display:none"/>
+          <div class="camera-overlay" id="camera-overlay">
+            <span>📷</span>
+            <p>Press Start Session to begin</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Focus score + emotion -->
+      <div class="card">
+        <div class="card-title">🎯 Focus Score</div>
+        <div class="score-section">
+          <div class="score-ring-wrap">
+            <svg viewBox="0 0 120 120" width="120" height="120">
+              <circle class="score-ring-bg"   cx="60" cy="60" r="50"/>
+              <circle class="score-ring-fill" cx="60" cy="60" r="50"
+                      stroke-dasharray="314" stroke-dashoffset="0"
+                      id="score-ring" stroke="#22c55e"/>
+            </svg>
+            <div class="score-center">
+              <div class="score-number" id="score-number">--</div>
+              <div class="score-pct">%</div>
+            </div>
+          </div>
+          <div class="score-info">
+            <h2 id="score-label">--</h2>
+            <p id="score-sub" style="margin-bottom:12px">Session not started</p>
+            <div class="emotion-badge" id="emotion-badge">😐 neutral</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Focus chart -->
+      <div class="card">
+        <div class="card-title">📈 Focus Over Time</div>
+        <div class="chart-wrap">
+          <canvas id="focus-chart"></canvas>
+        </div>
+      </div>
+
+      <!-- Stats row -->
+      <div class="stats-row">
+        <div class="stat-box">
+          <div class="val" id="stat-distractions" style="color:#ef4444">0</div>
+          <div class="lbl">Distractions</div>
+        </div>
+        <div class="stat-box">
+          <div class="val" id="stat-focused" style="color:#22c55e">0m</div>
+          <div class="lbl">Focused Time</div>
+        </div>
+        <div class="stat-box">
+          <div class="val" id="stat-distracted" style="color:#f97316">0m</div>
+          <div class="lbl">Distracted Time</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ══ RIGHT COLUMN ══ -->
+    <div class="right-col">
+
+      <!-- Timer + controls -->
+      <div class="card">
+        <div class="card-title">⏱️ Session Timer</div>
+        <div class="timer" id="timer">00:00</div>
+        <div class="btn-row" style="margin-top:18px">
+          <button class="btn btn-start" id="btn-start" onclick="startSession()">▶ Start Session</button>
+          <button class="btn btn-stop"  id="btn-stop"  onclick="stopSession()" disabled>⏹ Stop</button>
+        </div>
+      </div>
+
+      <!-- Presage API Key -->
+      <div class="card">
+        <div class="card-title">🔑 Presage API Key</div>
+        <div class="api-section">
+          <input class="api-input" id="api-key-input" type="password"
+                 placeholder="Paste your Presage API key…"/>
+          <button class="btn-sm" onclick="saveApiKey()">Save</button>
+        </div>
+        <p style="font-size:11px; color:var(--muted); margin-top:8px">
+          Key stored locally — never sent to our server.
+        </p>
+      </div>
+
+      <!-- Presage Vitals -->
+      <div class="card">
+        <div class="card-title">💓 Presage Biometric Vitals</div>
+        <div class="vitals-grid">
+          <div class="vital-card">
+            <div class="vital-icon">💗</div>
+            <div class="vital-val" id="vital-pulse">--</div>
+            <div class="vital-lbl">Pulse BPM</div>
+          </div>
+          <div class="vital-card">
+            <div class="vital-icon">🫁</div>
+            <div class="vital-val" id="vital-breathing">--</div>
+            <div class="vital-lbl">Breathing</div>
+          </div>
+          <div class="vital-card">
+            <div class="vital-icon">⚡</div>
+            <div class="vital-val" id="vital-stress">--</div>
+            <div class="vital-lbl">Stress</div>
+          </div>
+        </div>
+        <p style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
+          Install Presage C++ SDK to enable live vitals
+        </p>
+      </div>
+
+      <!-- Session breakdown -->
+      <div class="card">
+        <div class="card-title">📊 Session Breakdown</div>
+        <div class="session-stats">
+          <div class="session-row">
+            <div class="session-label">
+              <span>🟢 Focused</span>
+              <span id="pct-focused">0%</span>
+            </div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar" id="bar-focused" style="width:0%;background:#22c55e"></div>
+            </div>
+          </div>
+          <div class="session-row">
+            <div class="session-label">
+              <span>🔴 Distracted</span>
+              <span id="pct-distracted">0%</span>
+            </div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar" id="bar-distracted" style="width:0%;background:#ef4444"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Alerts -->
+      <div class="card">
+        <div class="card-title">🚨 Real-time Alerts</div>
+        <div class="alerts-list" id="alerts-list">
+          <div class="no-alerts">No alerts yet — stay focused! 🎯</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Chart setup ──────────────────────────────────────
+const ctx = document.getElementById("focus-chart").getContext("2d");
+const focusChart = new Chart(ctx, {
+  type: "line",
+  data: {
+    labels: [],
+    datasets: [{
+      label: "Focus Score",
+      data: [],
+      borderColor: "#3b82f6",
+      backgroundColor: "rgba(59,130,246,0.1)",
+      borderWidth: 2,
+      pointRadius: 0,
+      fill: true,
+      tension: 0.4
+    }]
+  },
+  options: {
+    responsive: true, maintainAspectRatio: false,
+    animation: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      x: { display: false },
+      y: {
+        min: 0, max: 100,
+        ticks: { color: "#94a3b8", stepSize: 25 },
+        grid:  { color: "rgba(51,65,85,0.5)" }
+      }
+    }
+  }
+});
+
+// ── Emotion emojis ───────────────────────────────────
+const emotionEmoji = {
+  happy:"😊", neutral:"😐", sad:"😢", angry:"😠",
+  fear:"😨", disgust:"🤢", surprise:"😮"
+};
+
+// ── Score ring ───────────────────────────────────────
+function updateRing(score, color) {
+  const circumference = 314;
+  const offset = circumference - (score / 100) * circumference;
+  const ring = document.getElementById("score-ring");
+  ring.style.strokeDashoffset = offset;
+  ring.style.stroke = color;
+  document.getElementById("score-number").style.color = color;
+}
+
+// ── Session controls ─────────────────────────────────
+let polling = null;
+
+async function startSession() {
+  await fetch("/start", { method: "POST" });
+  document.getElementById("btn-start").disabled = true;
+  document.getElementById("btn-stop").disabled  = false;
+  document.getElementById("status-dot").className = "status-dot dot-green";
+  document.getElementById("camera-feed").src = "/video_feed";
+  document.getElementById("camera-feed").style.display = "block";
+  document.getElementById("camera-overlay").style.display = "none";
+  focusChart.data.labels = [];
+  focusChart.data.datasets[0].data = [];
+  focusChart.update();
+  polling = setInterval(pollStats, 1500);
+}
+
+async function stopSession() {
+  await fetch("/stop", { method: "POST" });
+  clearInterval(polling);
+  document.getElementById("btn-start").disabled = false;
+  document.getElementById("btn-stop").disabled  = true;
+  document.getElementById("status-dot").className = "status-dot dot-red";
+  document.getElementById("camera-feed").style.display = "none";
+  document.getElementById("camera-overlay").style.display = "flex";
+}
+
+// ── Poll stats every 1.5s ────────────────────────────
+async function pollStats() {
+  try {
+    const res  = await fetch("/stats");
+    const data = await res.json();
+    if (!data.running) { await stopSession(); return; }
+
+    // Timer
+    document.getElementById("timer").textContent = data.elapsed;
+
+    // Score ring + label
+    const score = data.focus_score;
+    updateRing(score, data.focus_color);
+    document.getElementById("score-number").textContent = score;
+    document.getElementById("score-label").textContent  = data.focus_label;
+    document.getElementById("score-sub").textContent    =
+      data.face_detected ? "Face detected ✓" : "⚠️ No face detected";
+
+    // Emotion badge
+    const emoji = emotionEmoji[data.emotion] || "😐";
+    document.getElementById("emotion-badge").textContent = emoji + " " + data.emotion;
+
+    // Stat boxes
+    document.getElementById("stat-distractions").textContent = data.distraction_count;
+    document.getElementById("stat-focused").textContent      = data.total_focused + "m";
+    document.getElementById("stat-distracted").textContent   = data.total_distracted + "m";
+
+    // Progress bars
+    const total = data.total_focused + data.total_distracted || 1;
+    const pf = Math.round((data.total_focused   / total) * 100);
+    const pd = Math.round((data.total_distracted / total) * 100);
+    document.getElementById("bar-focused").style.width    = pf + "%";
+    document.getElementById("bar-distracted").style.width = pd + "%";
+    document.getElementById("pct-focused").textContent    = pf + "%";
+    document.getElementById("pct-distracted").textContent = pd + "%";
+
+    // Presage vitals
+    document.getElementById("vital-pulse").textContent     = data.presage_vitals.pulse;
+    document.getElementById("vital-breathing").textContent = data.presage_vitals.breathing;
+    document.getElementById("vital-stress").textContent    = data.presage_vitals.stress;
+
+    // Chart — keep last 60 points
+    if (data.focus_history.length > 0) {
+      const history = data.focus_history.slice(-60);
+      focusChart.data.labels              = history.map(h => h.time + "s");
+      focusChart.data.datasets[0].data    = history.map(h => h.score);
+      focusChart.data.datasets[0].borderColor     = data.focus_color;
+      focusChart.data.datasets[0].backgroundColor = data.focus_color + "22";
+      focusChart.update("none");
+    }
+
+    // Alerts
+    const alertsEl = document.getElementById("alerts-list");
+    if (data.alerts.length === 0) {
+      alertsEl.innerHTML = '<div class="no-alerts">No alerts yet — stay focused! 🎯</div>';
+    } else {
+      alertsEl.innerHTML = data.alerts.slice().reverse().map(a => `
+        <div class="alert-item">
+          <span class="alert-time">${a.time}</span>
+          <span class="alert-msg">${a.message}</span>
+        </div>`).join("");
+    }
+  } catch (e) { console.error("Poll error:", e); }
+}
+
+// ── API key save (local only) ────────────────────────
+function saveApiKey() {
+  const key = document.getElementById("api-key-input").value.trim();
+  if (!key) return;
+  localStorage.setItem("presage_api_key", key);
+  document.getElementById("api-key-input").value = "••••••••••••••••";
+  alert("✅ API key saved locally!");
+}
+window.onload = () => {
+  const saved = localStorage.getItem("presage_api_key");
+  if (saved) document.getElementById("api-key-input").value = "••••••••••••••••";
+};
+</script>
+</body>
+</html>
